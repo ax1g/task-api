@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:18
+    container_name: task-api-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: taskapi
+      POSTGRES_PASSWORD: taskapi_dev
+      POSTGRES_DB: taskapi
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+  postgres_data:

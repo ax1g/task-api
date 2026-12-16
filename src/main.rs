@@ -1,20 +1,27 @@
+mod db;
+mod models;
+
 use axum::{Router, routing::get};
 
-mod models;
+use std::env;
 
 async fn health_check() -> &'static str {
     "Task API is running!"
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv().ok();
+
+    let database_url = env::var("DATABASE_URL")?;
+    let pool = db::connect(&database_url).await?;
+    sqlx::query("SELECT 1").execute(&pool).await?;
+    println!("Database connection established!");
+
     let app = Router::new().route("/health", get(health_check));
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
-        .await
-        .unwrap();
-
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
     println!("Server running on http://127.0.0.1:3000");
+    axum::serve(listener, app).await?;
 
-    axum::serve(listener, app).await.unwrap();
+    Ok(())
 }
