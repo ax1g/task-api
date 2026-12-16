@@ -1,5 +1,7 @@
 use axum::{Router, routing::get};
 
+mod models;
+
 async fn health_check() -> &'static str {
     "Task API is running!"
 }
