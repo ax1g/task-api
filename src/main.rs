@@ -15,8 +15,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let database_url = env::var("DATABASE_URL")?;
     let pool = db::connect(&database_url).await?;
-    sqlx::query("SELECT 1").execute(&pool).await?;
-    println!("Database connection established!");
+
+    sqlx::migrate!("./migrations").run(&pool).await?;
+
+    println!("Database connected and migrations applied!");
 
     let app = Router::new().route("/health", get(health_check));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
