@@ -1,7 +1,8 @@
 pub mod db;
-pub mod handlers;
-pub mod models;
 pub mod state;
+pub mod tasks;
+
+use tasks::handler::{create_task, delete_task, get_task, list_tasks, update_task};
 
 use axum::{
     Router,
@@ -20,15 +21,10 @@ pub fn build_app(pool: PgPool) -> Router {
 
     Router::new()
         .route("/health", get(health_check))
-        .route(
-            "/tasks",
-            post(handlers::tasks::create_task).get(handlers::tasks::list_tasks),
-        )
+        .route("/tasks", post(create_task).get(list_tasks))
         .route(
             "/tasks/{id}",
-            get(handlers::tasks::get_task)
-                .patch(handlers::tasks::update_task)
-                .delete(handlers::tasks::delete_task),
+            get(get_task).patch(update_task).delete(delete_task),
         )
         .with_state(state)
 }

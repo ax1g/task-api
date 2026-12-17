@@ -3,10 +3,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use uuid::Uuid;
 
-use crate::models::list_tasks::ListTasks;
-use crate::models::update_task::UpdateTask;
-use crate::models::{create_task::CreateTask, task::Task};
 use crate::state::AppState;
+use crate::tasks::models::{CreateTask, ListTasks, Task, UpdateTask};
 
 pub async fn create_task(
     State(state): State<AppState>,
