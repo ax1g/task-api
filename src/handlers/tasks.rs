@@ -1,15 +1,15 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::list_tasks::ListTasks;
 use crate::models::update_task::UpdateTask;
 use crate::models::{create_task::CreateTask, task::Task};
+use crate::state::AppState;
 
 pub async fn create_task(
-    State(pool): State<PgPool>,
+    State(state): State<AppState>,
     Json(payload): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), StatusCode> {
     if payload.title.trim().is_empty() || payload.title.len() > 255 {
@@ -27,7 +27,7 @@ pub async fn create_task(
         payload.title,
         payload.description,
     )
-    .fetch_one(&pool)
+    .fetch_one(&state.db)
     .await
     .map_err(|err| {
         eprintln!("Failed to create task: {err}");
@@ -38,7 +38,7 @@ pub async fn create_task(
 }
 
 pub async fn list_tasks(
-    State(pool): State<PgPool>,
+    State(state): State<AppState>,
     Query(params): Query<ListTasks>,
 ) -> Result<Json<Vec<Task>>, StatusCode> {
     let limit = params.limit.unwrap_or(20).clamp(1, 100);
@@ -55,7 +55,7 @@ pub async fn list_tasks(
         limit,
         offset
     )
-    .fetch_all(&pool)
+    .fetch_all(&state.db)
     .await
     .map_err(|err| {
         eprintln!("Failed to list tasks: {err}");
@@ -66,7 +66,7 @@ pub async fn list_tasks(
 }
 
 pub async fn get_task(
-    State(pool): State<PgPool>,
+    State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<Json<Task>, StatusCode> {
     let task = sqlx::query_as!(
@@ -78,7 +78,7 @@ pub async fn get_task(
         "#,
         id
     )
-    .fetch_optional(&pool)
+    .fetch_optional(&state.db)
     .await
     .map_err(|err| {
         eprintln!("Failed to retrieve: {err}");
@@ -92,7 +92,7 @@ pub async fn get_task(
 }
 
 pub async fn update_task(
-    State(pool): State<PgPool>,
+    State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
     Json(payload): Json<UpdateTask>,
 ) -> Result<Json<Task>, (StatusCode, &'static str)> {
@@ -131,7 +131,7 @@ pub async fn update_task(
         payload.description,
         payload.completed,
     )
-    .fetch_optional(&pool)
+    .fetch_optional(&state.db)
     .await
     .map_err(|err| {
         eprintln!("Failed to update task: {err}");
@@ -145,11 +145,11 @@ pub async fn update_task(
 }
 
 pub async fn delete_task(
-    State(pool): State<PgPool>,
+    State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<StatusCode, StatusCode> {
     let result = sqlx::query!("DELETE FROM tasks WHERE id = $1", id)
-        .execute(&pool)
+        .execute(&state.db)
         .await
         .map_err(|err| {
             eprintln!("Failed to delete task: {err}");
