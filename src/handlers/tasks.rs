@@ -21,7 +21,7 @@ pub async fn create_task(
         r#"
             INSERT INTO tasks (id, title, description)
             VALUES ($1, $2, $3)
-            RETURNING id, title, description, completed
+            RETURNING id, title, description, completed, created_at, updated_at
         "#,
         Uuid::new_v4(),
         payload.title,
@@ -47,7 +47,7 @@ pub async fn list_tasks(
     let tasks = sqlx::query_as!(
         Task,
         r#"
-        SELECT id, title, description, completed
+        SELECT id, title, description, completed, created_at, updated_at
         FROM tasks
         ORDER BY created_at DESC, id DESC
         LIMIT $1 OFFSET $2
@@ -72,7 +72,7 @@ pub async fn get_task(
     let task = sqlx::query_as!(
         Task,
         r#"
-            SELECT id, title, description, completed
+            SELECT id, title, description, completed, created_at, updated_at
             FROM tasks
             where id = $1
         "#,
@@ -124,12 +124,12 @@ pub async fn update_task(
                 completed = COALESCE($4, completed),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, title, description, completed
+            RETURNING id, title, description, completed, created_at, updated_at
             "#,
         id,
         payload.title,
         payload.description,
-        payload.completed
+        payload.completed,
     )
     .fetch_optional(&pool)
     .await
