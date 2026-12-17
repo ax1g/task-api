@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::list_tasks::ListTasks;
+use crate::models::update_task::UpdateTask;
 use crate::models::{create_task::CreateTask, task::Task};
 
 pub async fn create_task(
@@ -88,4 +89,76 @@ pub async fn get_task(
         Some(task) => Ok(Json(task)),
         None => Err(StatusCode::NOT_FOUND),
     }
+}
+
+pub async fn update_task(
+    State(pool): State<PgPool>,
+    Path(id): Path<uuid::Uuid>,
+    Json(payload): Json<UpdateTask>,
+) -> Result<Json<Task>, (StatusCode, &'static str)> {
+    if payload
+        .title
+        .as_ref()
+        .is_some_and(|title| title.trim().is_empty() || title.len() > 255)
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Title must not be empty or exceed 255 characters",
+        ));
+    }
+
+    if payload.title.is_none() && payload.description.is_none() && payload.completed.is_none() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "At least one field must be provided",
+        ));
+    }
+
+    let task = sqlx::query_as!(
+        Task,
+        r#"
+            UPDATE tasks
+            SET
+                title = COALESCE($2, title),
+                description = COALESCE($3, description),
+                completed = COALESCE($4, completed),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, title, description, completed
+            "#,
+        id,
+        payload.title,
+        payload.description,
+        payload.completed
+    )
+    .fetch_optional(&pool)
+    .await
+    .map_err(|err| {
+        eprintln!("Failed to update task: {err}");
+        (StatusCode::INTERNAL_SERVER_ERROR, "Failed to update task")
+    })?;
+
+    match task {
+        Some(task) => Ok(Json(task)),
+        None => Err((StatusCode::NOT_FOUND, "Not found")),
+    }
+}
+
+pub async fn delete_task(
+    State(pool): State<PgPool>,
+    Path(id): Path<uuid::Uuid>,
+) -> Result<StatusCode, StatusCode> {
+    let result = sqlx::query!("DELETE FROM tasks WHERE id = $1", id)
+        .execute(&pool)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to delete task: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    if result.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
 }
