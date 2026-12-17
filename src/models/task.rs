@@ -8,14 +8,3 @@ pub struct Task {
     pub description: Option<String>,
     pub completed: bool,
 }
-
-impl Task {
-    pub fn new(title: String, description: Option<String>) -> Self {
-        Self {
-            id: Uuid::new_v4(),
-            title,
-            description,
-            completed: false,
-        }
-    }
-}
