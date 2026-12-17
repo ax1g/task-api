@@ -1,7 +1,11 @@
 mod db;
+mod handlers;
 mod models;
 
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    routing::{get, post},
+};
 
 use std::env;
 
@@ -20,7 +24,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Database connected and migrations applied!");
 
-    let app = Router::new().route("/health", get(health_check));
+    let app = Router::new()
+        .route("/health", get(health_check))
+        .route("/tasks", post(handlers::tasks::create_task))
+        .with_state(pool);
+
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
     println!("Server running on http://127.0.0.1:3000");
     axum::serve(listener, app).await?;
