@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::tasks::models::{Task, UpdateTask};
+use crate::tasks::models::{CreateTask, Task, UpdateTask};
 
 pub async fn get_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Task>, sqlx::Error> {
     sqlx::query_as!(
@@ -14,6 +14,38 @@ pub async fn get_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Task>, sqlx::Er
         id
     )
     .fetch_optional(pool)
+    .await
+}
+
+pub async fn list(pool: &PgPool, limit: i64, offset: i64) -> Result<Vec<Task>, sqlx::Error> {
+    sqlx::query_as!(
+        Task,
+        r#"
+        SELECT id, title, description, completed, created_at, updated_at
+        FROM tasks
+        ORDER BY created_at DESC, id DESC
+        LIMIT $1 OFFSET $2
+        "#,
+        limit,
+        offset
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn create(pool: &PgPool, payload: CreateTask) -> Result<Task, sqlx::Error> {
+    sqlx::query_as!(
+        Task,
+        r#"
+            INSERT INTO tasks (id, title, description)
+            VALUES ($1, $2, $3)
+            RETURNING id, title, description, completed, created_at, updated_at
+        "#,
+        Uuid::new_v4(),
+        payload.title,
+        payload.description,
+    )
+    .fetch_one(pool)
     .await
 }
 

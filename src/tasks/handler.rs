@@ -1,7 +1,6 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use uuid::Uuid;
 
 use crate::state::AppState;
 use crate::tasks::models::{CreateTask, ListTasks, Task, UpdateTask};
@@ -15,23 +14,12 @@ pub async fn create_task(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let task = sqlx::query_as!(
-        Task,
-        r#"
-            INSERT INTO tasks (id, title, description)
-            VALUES ($1, $2, $3)
-            RETURNING id, title, description, completed, created_at, updated_at
-        "#,
-        Uuid::new_v4(),
-        payload.title,
-        payload.description,
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|err| {
-        eprintln!("Failed to create task: {err}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let task = repository::create(&state.db, payload)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to create task: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     Ok((StatusCode::CREATED, Json(task)))
 }
@@ -43,23 +31,12 @@ pub async fn list_tasks(
     let limit = params.limit.unwrap_or(20).clamp(1, 100);
     let offset = params.offset.unwrap_or(0).max(0);
 
-    let tasks = sqlx::query_as!(
-        Task,
-        r#"
-        SELECT id, title, description, completed, created_at, updated_at
-        FROM tasks
-        ORDER BY created_at DESC, id DESC
-        LIMIT $1 OFFSET $2
-        "#,
-        limit,
-        offset
-    )
-    .fetch_all(&state.db)
-    .await
-    .map_err(|err| {
-        eprintln!("Failed to list tasks: {err}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let tasks = repository::list(&state.db, limit, offset)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to list tasks: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     Ok(Json(tasks))
 }
