@@ -1,7 +1,12 @@
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::StatusCode,
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::models::list_tasks::ListTasks;
 use crate::models::{create_task::CreateTask, task::Task};
 
 pub async fn create_task(
@@ -31,4 +36,32 @@ pub async fn create_task(
     })?;
 
     Ok((StatusCode::CREATED, Json(task)))
+}
+
+pub async fn list_tasks(
+    State(pool): State<PgPool>,
+    Query(params): Query<ListTasks>,
+) -> Result<Json<Vec<Task>>, StatusCode> {
+    let limit = params.limit.unwrap_or(20).clamp(1, 100);
+    let offset = params.offset.unwrap_or(0).max(0);
+
+    let tasks = sqlx::query_as!(
+        Task,
+        r#"
+        SELECT id, title, description, completed
+        FROM tasks
+        ORDER BY created_at DESC, id DESC
+        LIMIT $1 OFFSET $2
+        "#,
+        limit,
+        offset
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|err| {
+        eprintln!("Failed to list tasks: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(tasks))
 }
