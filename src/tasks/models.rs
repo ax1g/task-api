@@ -21,10 +21,21 @@ pub struct CreateTask {
 }
 
 // PATCH request
+fn deserialize_optional_field<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize)]
 pub struct UpdateTask {
     pub title: Option<String>,
-    pub description: Option<String>,
+
+    #[serde(default, deserialize_with = "deserialize_optional_field")]
+    pub description: Option<Option<String>>,
+
     pub completed: Option<bool>,
 }
 

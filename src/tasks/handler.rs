@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::state::AppState;
 use crate::tasks::models::{CreateTask, ListTasks, Task, UpdateTask};
+use crate::tasks::repository;
 
 pub async fn create_task(
     State(state): State<AppState>,
@@ -67,18 +68,7 @@ pub async fn get_task(
     State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<Json<Task>, StatusCode> {
-    let task = sqlx::query_as!(
-        Task,
-        r#"
-            SELECT id, title, description, completed, created_at, updated_at
-            FROM tasks
-            where id = $1
-        "#,
-        id
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|err| {
+    let task = repository::get_by_id(&state.db, id).await.map_err(|err| {
         eprintln!("Failed to retrieve: {err}");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
@@ -112,29 +102,12 @@ pub async fn update_task(
         ));
     }
 
-    let task = sqlx::query_as!(
-        Task,
-        r#"
-            UPDATE tasks
-            SET
-                title = COALESCE($2, title),
-                description = COALESCE($3, description),
-                completed = COALESCE($4, completed),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, title, description, completed, created_at, updated_at
-            "#,
-        id,
-        payload.title,
-        payload.description,
-        payload.completed,
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|err| {
-        eprintln!("Failed to update task: {err}");
-        (StatusCode::INTERNAL_SERVER_ERROR, "Failed to update task")
-    })?;
+    let task = repository::update(&state.db, id, payload)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to update task: {err}");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Failed to update task")
+        })?;
 
     match task {
         Some(task) => Ok(Json(task)),
