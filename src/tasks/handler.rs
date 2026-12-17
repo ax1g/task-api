@@ -119,15 +119,12 @@ pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<StatusCode, StatusCode> {
-    let result = sqlx::query!("DELETE FROM tasks WHERE id = $1", id)
-        .execute(&state.db)
-        .await
-        .map_err(|err| {
-            eprintln!("Failed to delete task: {err}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let result = repository::delete(&state.db, id).await.map_err(|err| {
+        eprintln!("Failed to delete task: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
-    if result.rows_affected() == 0 {
+    if !result {
         return Err(StatusCode::NOT_FOUND);
     }
 
