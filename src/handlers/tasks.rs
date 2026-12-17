@@ -1,8 +1,6 @@
-use axum::{
-    Json,
-    extract::{Query, State},
-    http::StatusCode,
-};
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -64,4 +62,30 @@ pub async fn list_tasks(
     })?;
 
     Ok(Json(tasks))
+}
+
+pub async fn get_task(
+    State(pool): State<PgPool>,
+    Path(id): Path<uuid::Uuid>,
+) -> Result<Json<Task>, StatusCode> {
+    let task = sqlx::query_as!(
+        Task,
+        r#"
+            SELECT id, title, description, completed
+            FROM tasks
+            where id = $1
+        "#,
+        id
+    )
+    .fetch_optional(&pool)
+    .await
+    .map_err(|err| {
+        eprintln!("Failed to retrieve: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    match task {
+        Some(task) => Ok(Json(task)),
+        None => Err(StatusCode::NOT_FOUND),
+    }
 }
