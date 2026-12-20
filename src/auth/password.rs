@@ -38,8 +38,6 @@ mod tests {
         let first = hash_password(password).unwrap();
         let second = hash_password(password).unwrap();
 
-        println!("{first}");
-        println!("{second}");
         assert_ne!(first, second);
     }
 }
