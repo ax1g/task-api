@@ -1,5 +1,7 @@
 pub mod db;
 pub mod state;
+
+pub mod auth;
 pub mod tasks;
 
 use tasks::handler::{create_task, delete_task, get_task, list_tasks, update_task};
