@@ -10,7 +10,9 @@ pub async fn create_task(
     State(state): State<AppState>,
     Json(payload): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), StatusCode> {
-    if payload.title.trim().is_empty() || payload.title.len() > 255 {
+    let mut payload = payload;
+    payload.title = payload.title.trim().to_owned();
+    if payload.title.is_empty() || payload.title.chars().count() > 255 {
         return Err(StatusCode::BAD_REQUEST);
     }
 
@@ -61,10 +63,16 @@ pub async fn update_task(
     Path(id): Path<uuid::Uuid>,
     Json(payload): Json<UpdateTask>,
 ) -> Result<Json<Task>, (StatusCode, &'static str)> {
+    let mut payload = payload;
+
+    if let Some(title) = payload.title.as_mut() {
+        *title = title.trim().to_owned();
+    }
+
     if payload
         .title
         .as_ref()
-        .is_some_and(|title| title.trim().is_empty() || title.len() > 255)
+        .is_some_and(|title| title.trim().is_empty() || title.chars().count() > 255)
     {
         return Err((
             StatusCode::BAD_REQUEST,
