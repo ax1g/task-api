@@ -8,6 +8,25 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn test_health() {
+    let app = common::app().await;
+
+    let request = Request::builder()
+        .method("GET")
+        .uri("/health")
+        .body(Body::empty())
+        .unwrap();
+
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+
+    assert_eq!(body, "Task API is running!");
+}
+
+#[tokio::test]
 async fn create_task_returns_created_task() {
     let app = common::app().await;
 
