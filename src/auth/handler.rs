@@ -1,10 +1,12 @@
 use axum::{Json, extract::State, http::StatusCode};
+use tower_sessions::Session;
 use validator::Validate;
 
 use crate::{
     auth::{
-        models::{RegisterRequest, User},
+        models::{LoginRequest, RegisterRequest, User},
         password, repository,
+        session::USER_ID_KEY,
     },
     state::AppState,
 };
@@ -47,4 +49,62 @@ pub async fn register(
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
+}
+
+pub async fn login(
+    State(state): State<AppState>,
+    session: Session,
+    Json(mut payload): Json<LoginRequest>,
+) -> Result<StatusCode, StatusCode> {
+    // Normalize email.
+    payload.email = payload.email.trim().to_ascii_lowercase();
+
+    // Validate input.
+    payload.validate().map_err(|_| StatusCode::BAD_REQUEST)?;
+
+    // Find credentials.
+    let credentials = repository::find_by_email(&state.db, &payload.email)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to retrieve user credentials: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    let Some(credentials) = credentials else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+
+    // Verify password outside Tokio's async worker.
+    let submitted_password = payload.password;
+    let stored_hash = credentials.password_hash;
+
+    let is_valid = tokio::task::spawn_blocking(move || {
+        password::verify_password(&submitted_password, &stored_hash).is_ok()
+    })
+    .await
+    .map_err(|err| {
+        eprintln!("Password verification task failed: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    if !is_valid {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    // Rotate session ID after successful authentication.
+    session.cycle_id().await.map_err(|err| {
+        eprintln!("Failed to rotate session ID: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    // Attach authenticated identity to the session.
+    session
+        .insert(USER_ID_KEY, credentials.id)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to update session: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    Ok(StatusCode::NO_CONTENT)
 }

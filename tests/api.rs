@@ -95,8 +95,7 @@ async fn register(app: Router, email: &str, password: &str) -> Response {
 
 #[tokio::test]
 async fn register_creates_user() {
-    let pool = common::db().await;
-    let app = task_api::build_app(pool.clone());
+    let (app, pool) = common::app_with_db().await;
 
     let email = unique_email();
     let password = "correct horse battery staple";
@@ -133,19 +132,12 @@ async fn register_creates_user() {
 #[tokio::test]
 async fn register_rejects_duplicate_email() {
     let email = unique_email();
-    let pool = common::db().await;
-
-    let first = register(
-        task_api::build_app(pool.clone()),
-        &email,
-        "correct horse battery staple",
-    )
-    .await;
+    let first = register(common::app().await, &email, "correct horse battery staple").await;
 
     assert_eq!(first.status(), StatusCode::CREATED);
 
     let second = register(
-        task_api::build_app(pool),
+        common::app().await,
         &email,
         "another correct horse battery staple",
     )
@@ -171,4 +163,82 @@ async fn register_rejects_short_password() {
     let response = register(common::app().await, "valid@example.com", "short").await;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+fn login_request(email: &str, password: &str) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "email": email,
+                "password": password
+            })
+            .to_string(),
+        ))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn login_creates_authenticated_session() {
+    let app = common::app().await;
+    let email = format!("{}@example.com", uuid::Uuid::new_v4());
+    let password = "correct horse battery staple";
+
+    let registration = app
+        .clone()
+        .oneshot(registration_request(&email, password))
+        .await
+        .unwrap();
+
+    assert_eq!(registration.status(), StatusCode::CREATED);
+
+    let response = app.oneshot(login_request(&email, password)).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("Login should issue a session cookie")
+        .to_str()
+        .unwrap();
+
+    assert!(cookie.contains("HttpOnly"));
+    assert!(cookie.contains("SameSite=Lax"));
+}
+
+#[tokio::test]
+async fn login_rejects_incorrect_password() {
+    let app = common::app().await;
+    let email = format!("{}@example.com", uuid::Uuid::new_v4());
+
+    let registration = app
+        .clone()
+        .oneshot(registration_request(&email, "correct horse battery staple"))
+        .await
+        .unwrap();
+
+    assert_eq!(registration.status(), StatusCode::CREATED);
+
+    let response = app
+        .oneshot(login_request(&email, "incorrect password"))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn login_rejects_unknown_email() {
+    let email = format!("{}@example.com", uuid::Uuid::new_v4());
+
+    let response = common::app()
+        .await
+        .oneshot(login_request(&email, "correct horse battery staple"))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }

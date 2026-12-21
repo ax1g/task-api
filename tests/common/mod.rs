@@ -1,7 +1,7 @@
 use axum::Router;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::env;
-use task_api::build_app;
+use task_api::{auth::session, build_app};
 
 pub async fn db() -> PgPool {
     dotenvy::dotenv().ok();
@@ -31,6 +31,18 @@ pub async fn db() -> PgPool {
     pool
 }
 
+pub async fn app_with_db() -> (Router, PgPool) {
+    let pool = db().await;
+
+    let session_store = session::create_store(pool.clone())
+        .await
+        .expect("Failed to initialize test session store");
+
+    let app = build_app(pool.clone(), session_store, false);
+
+    (app, pool)
+}
+
 pub async fn app() -> Router {
-    build_app(db().await)
+    app_with_db().await.0
 }
