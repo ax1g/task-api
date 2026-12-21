@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::auth::models::User;
+use crate::auth::models::{User, UserCredentials};
 
 pub async fn create(pool: &PgPool, email: &str, password_hash: &str) -> Result<User, sqlx::Error> {
     sqlx::query_as!(
@@ -16,5 +16,22 @@ pub async fn create(pool: &PgPool, email: &str, password_hash: &str) -> Result<U
         password_hash
     )
     .fetch_one(pool)
+    .await
+}
+
+pub(crate) async fn find_by_email(
+    pool: &PgPool,
+    email: &str,
+) -> Result<Option<UserCredentials>, sqlx::Error> {
+    sqlx::query_as!(
+        UserCredentials,
+        r#"
+        SELECT id, password_hash
+        FROM users
+        WHERE email = $1
+        "#,
+        email
+    )
+    .fetch_optional(pool)
     .await
 }

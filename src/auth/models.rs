@@ -13,12 +13,26 @@ pub struct RegisterRequest {
     pub password: String,
 }
 
+#[derive(Deserialize, Validate)]
+pub struct LoginRequest {
+    #[validate(email)]
+    #[validate(length(max = 254))]
+    pub email: String,
+
+    pub password: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct User {
     pub id: Uuid,
     pub email: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+pub(crate) struct UserCredentials {
+    pub(crate) id: Uuid,
+    pub(crate) password_hash: String,
 }
 
 #[cfg(test)]
