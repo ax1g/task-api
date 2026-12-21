@@ -4,6 +4,7 @@ use validator::Validate;
 
 use crate::{
     auth::{
+        extractors::AuthenticatedUser,
         models::{LoginRequest, RegisterRequest, User},
         password, repository,
         session::USER_ID_KEY,
@@ -105,6 +106,32 @@ pub async fn login(
             eprintln!("Failed to update session: {err}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn me(
+    State(state): State<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<Json<User>, StatusCode> {
+    let user = repository::find_by_id(&state.db, auth.id)
+        .await
+        .map_err(|err| {
+            eprintln!("Failed to retrieve authenticated user: {err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+
+    match user {
+        Some(user) => Ok(Json(user)),
+        None => Err(StatusCode::UNAUTHORIZED),
+    }
+}
+
+pub async fn logout(session: Session) -> Result<StatusCode, StatusCode> {
+    session.flush().await.map_err(|err| {
+        eprintln!("Failed to terminate session: {err}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     Ok(StatusCode::NO_CONTENT)
 }

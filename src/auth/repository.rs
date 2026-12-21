@@ -35,3 +35,17 @@ pub(crate) async fn find_by_email(
     .fetch_optional(pool)
     .await
 }
+
+pub(crate) async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as!(
+        User,
+        r#"
+        SELECT id, email, created_at, updated_at
+        FROM users
+        WHERE id = $1
+        "#,
+        id
+    )
+    .fetch_optional(pool)
+    .await
+}

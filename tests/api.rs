@@ -242,3 +242,105 @@ async fn login_rejects_unknown_email() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+async fn register_and_login(app: &Router) -> String {
+    let email = format!("{}@example.com", uuid::Uuid::new_v4());
+    let password = "correct horse battery staple";
+
+    let registration = app
+        .clone()
+        .oneshot(registration_request(&email, password))
+        .await
+        .unwrap();
+
+    assert_eq!(registration.status(), StatusCode::CREATED);
+
+    let login = app
+        .clone()
+        .oneshot(login_request(&email, password))
+        .await
+        .unwrap();
+
+    assert_eq!(login.status(), StatusCode::NO_CONTENT);
+
+    login
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("Expected session cookie")
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn cookie_request(method: &str, uri: &str, cookie: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(axum::http::header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn me_rejects_unauthenticated_requests() {
+    let app = common::app().await;
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/auth/me")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn me_returns_authenticated_user() {
+    let app = common::app().await;
+    let cookie = register_and_login(&app).await;
+
+    let response = app
+        .oneshot(cookie_request("GET", "/auth/me", &cookie))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+
+    let user: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+    assert!(user["id"].is_string());
+    assert!(user["email"].is_string());
+    assert!(user.get("password_hash").is_none());
+}
+
+#[tokio::test]
+async fn logout_invalidates_session() {
+    let app = common::app().await;
+    let cookie = register_and_login(&app).await;
+
+    let logout_response = app
+        .clone()
+        .oneshot(cookie_request("POST", "/auth/logout", &cookie))
+        .await
+        .unwrap();
+
+    assert_eq!(logout_response.status(), StatusCode::NO_CONTENT);
+
+    // Reuse the exact same cookie.
+    let me_response = app
+        .oneshot(cookie_request("GET", "/auth/me", &cookie))
+        .await
+        .unwrap();
+
+    assert_eq!(me_response.status(), StatusCode::UNAUTHORIZED);
+}
