@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use tower_sessions_sqlx_store::PostgresStore;
 
 use crate::auth::{
-    handler::{login, register},
+    handler::{login, logout, me, register},
     session,
 };
 use crate::state::AppState;
@@ -29,6 +29,8 @@ pub fn build_app(pool: PgPool, session_store: PostgresStore, secure_cookie: bool
         .route("/health", get(health_check))
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
+        .route("/auth/me", get(me))
+        .route("/auth/logout", post(logout))
         .route("/tasks", post(create_task).get(list_tasks))
         .route(
             "/tasks/{id}",
